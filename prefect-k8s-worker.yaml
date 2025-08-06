@@ -1,0 +1,83 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prefect-k8s-worker
+  namespace: prefect
+  labels:
+    app: prefect-k8s-worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: prefect-k8s-worker
+  template:
+    metadata:
+      labels:
+        app: prefect-k8s-worker
+    spec:
+      containers:
+      - name: prefect-worker
+        image: prefecthq/prefect:3-latest
+        command: ["/bin/bash"]
+        args: 
+          - -c
+          - |
+            echo "Installing Kubernetes dependencies..."
+            pip install kubernetes prefect-kubernetes httpx
+            echo "Starting Prefect worker..."
+            prefect worker start --pool azure-k8s-pool
+        env:
+        - name: PREFECT_API_URL
+          value: "http://prefect-server:4200/api"
+        - name: PREFECT_LOGGING_LEVEL
+          value: "INFO"
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          limits:
+            memory: "1Gi"
+            cpu: "500m"
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: tmp
+        emptyDir: {}
+      serviceAccountName: prefect-worker-sa
+      restartPolicy: Always
+---
+# Create a service account with permissions to create pods/jobs
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prefect-worker-sa
+  namespace: prefect
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: prefect-worker-role
+rules:
+- apiGroups: [""]
+  resources: ["pods", "pods/log"]
+  verbs: ["get", "list", "create", "delete", "watch"]
+- apiGroups: ["batch"]
+  resources: ["jobs"]
+  verbs: ["get", "list", "create", "delete", "watch"]
+- apiGroups: [""]
+  resources: ["namespaces"]
+  verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: prefect-worker-binding
+subjects:
+- kind: ServiceAccount
+  name: prefect-worker-sa
+  namespace: prefect
+roleRef:
+  kind: ClusterRole
+  name: prefect-worker-role
+  apiGroup: rbac.authorization.k8s.io

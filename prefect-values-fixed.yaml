@@ -1,0 +1,158 @@
+# Prefect Helm Chart Values - Compatible Configuration
+# This file configures Prefect 3 deployment using the official Helm chart
+
+# Global configuration
+global:
+  prefect:
+    image:
+      repository: prefecthq/prefect
+      prefectTag: "3-latest"
+      pullPolicy: Always
+    env:
+      - name: PREFECT_API_DATABASE_CONNECTION_URL
+        valueFrom:
+          secretKeyRef:
+            name: prefect-postgres-credentials
+            key: connection-url
+
+# Server configuration
+server:
+  # Basic settings
+  loggingLevel: INFO
+  apiBasePath: "/api"
+  
+  # Environment variables for server
+  env:
+    - name: PREFECT_SERVER_API_HOST
+      value: "0.0.0.0"
+    - name: AZURE_STORAGE_ACCOUNT_NAME
+      valueFrom:
+        configMapKeyRef:
+          name: prefect-storage-config
+          key: AZURE_STORAGE_ACCOUNT_NAME
+    - name: AZURE_STORAGE_CONTAINER_NAME
+      valueFrom:
+        configMapKeyRef:
+          name: prefect-storage-config
+          key: AZURE_STORAGE_CONTAINER_NAME
+    - name: AZURE_STORAGE_ACCOUNT_KEY
+      valueFrom:
+        secretKeyRef:
+          name: prefect-storage-credentials
+          key: AZURE_STORAGE_ACCOUNT_KEY
+
+  # UI configuration
+  uiConfig:
+    prefectUiApiUrl: "http://prefect-server:4200/api"
+
+  # Resource allocation
+  resources:
+    requests:
+      memory: "512Mi"
+      cpu: "250m"
+    limits:
+      memory: "1Gi"
+      cpu: "500m"
+
+  # Health checks
+  livenessProbe:
+    enabled: true
+    config:
+      initialDelaySeconds: 30
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 3
+
+  readinessProbe:
+    enabled: true
+    config:
+      initialDelaySeconds: 10
+      periodSeconds: 5
+      timeoutSeconds: 5
+      failureThreshold: 3
+
+  # Replicas
+  replicaCount: 1
+
+# PostgreSQL configuration (disable built-in)
+postgresql:
+  enabled: false
+
+# Service configuration
+service:
+  type: ClusterIP
+  port: 4200
+
+# Ingress configuration
+ingress:
+  enabled: true
+  className: "nginx"
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /
+    nginx.ingress.kubernetes.io/proxy-body-size: "16m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: prefect-server
+                port:
+                  number: 4200
+
+# Worker configuration (enable basic worker)
+worker:
+  enabled: true
+  
+  # Worker resource allocation
+  resources:
+    requests:
+      memory: "256Mi"
+      cpu: "200m"
+    limits:
+      memory: "512Mi"
+      cpu: "400m"
+
+  # Worker environment
+  env:
+    - name: PREFECT_API_URL
+      value: "http://prefect-server:4200/api"
+    - name: AZURE_STORAGE_ACCOUNT_NAME
+      valueFrom:
+        configMapKeyRef:
+          name: prefect-storage-config
+          key: AZURE_STORAGE_ACCOUNT_NAME
+    - name: AZURE_STORAGE_CONTAINER_NAME
+      valueFrom:
+        configMapKeyRef:
+          name: prefect-storage-config
+          key: AZURE_STORAGE_CONTAINER_NAME
+    - name: AZURE_STORAGE_ACCOUNT_KEY
+      valueFrom:
+        secretKeyRef:
+          name: prefect-storage-credentials
+          key: AZURE_STORAGE_ACCOUNT_KEY
+
+  # Service account and RBAC
+  serviceAccount:
+    create: true
+    name: "prefect-worker"
+
+  rbac:
+    create: true
+
+# Security context
+podSecurityContext:
+  fsGroup: 1000
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+
+# Pod disruption budget
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1

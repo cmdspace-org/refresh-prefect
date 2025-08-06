@@ -1,0 +1,206 @@
+# Prefect Helm Chart Values Configuration
+# This file configures Prefect 3 deployment using the official Helm chart
+
+# Prefect Server Configuration
+server:
+  # Use Prefect 3 image
+  image:
+    repository: prefecthq/prefect
+    tag: "3-latest"
+    pullPolicy: Always
+
+  # Resource allocation
+  resources:
+    requests:
+      memory: "512Mi"
+      cpu: "250m"
+    limits:
+      memory: "1Gi"
+      cpu: "500m"
+
+  # Environment variables
+  env:
+    - name: PREFECT_SERVER_API_HOST
+      value: "0.0.0.0"
+    - name: PREFECT_LOGGING_LEVEL
+      value: "INFO"
+    - name: PREFECT_API_DATABASE_CONNECTION_URL
+      valueFrom:
+        secretKeyRef:
+          name: prefect-postgres-credentials
+          key: connection-url
+
+  # Service configuration
+  service:
+    type: ClusterIP
+    port: 4200
+
+  # Health checks
+  livenessProbe:
+    httpGet:
+      path: /api/health
+      port: 4200
+    initialDelaySeconds: 30
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+  readinessProbe:
+    httpGet:
+      path: /api/health
+      port: 4200
+    initialDelaySeconds: 10
+    periodSeconds: 5
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+# Prefect Worker Configuration
+worker:
+  enabled: true
+  
+  # Worker image
+  image:
+    repository: prefecthq/prefect
+    tag: "3-latest"
+    pullPolicy: Always
+
+  # Resource allocation
+  resources:
+    requests:
+      memory: "256Mi"
+      cpu: "200m"
+    limits:
+      memory: "512Mi"
+      cpu: "400m"
+
+  # Worker configuration
+  config:
+    workPool: "kubernetes-pool"
+    
+  # Environment variables
+  env:
+    - name: PREFECT_API_URL
+      value: "http://prefect-server:4200/api"
+    - name: PREFECT_LOGGING_LEVEL
+      value: "INFO"
+    - name: AZURE_STORAGE_ACCOUNT_NAME
+      valueFrom:
+        configMapKeyRef:
+          name: prefect-storage-config
+          key: AZURE_STORAGE_ACCOUNT_NAME
+    - name: AZURE_STORAGE_CONTAINER_NAME
+      valueFrom:
+        configMapKeyRef:
+          name: prefect-storage-config
+          key: AZURE_STORAGE_CONTAINER_NAME
+    - name: AZURE_STORAGE_ACCOUNT_KEY
+      valueFrom:
+        secretKeyRef:
+          name: prefect-storage-credentials
+          key: AZURE_STORAGE_ACCOUNT_KEY
+
+  # Service account for Kubernetes permissions
+  serviceAccount:
+    create: true
+    name: "prefect-worker"
+
+  # RBAC permissions for worker to manage pods and jobs
+  rbac:
+    create: true
+    rules:
+      - apiGroups: [""]
+        resources: ["pods", "pods/log", "pods/status"]
+        verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+      - apiGroups: ["batch"]
+        resources: ["jobs"]
+        verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+
+# PostgreSQL Configuration (External)
+postgresql:
+  # Disable built-in PostgreSQL since we're using Azure PostgreSQL
+  enabled: false
+
+# External PostgreSQL Configuration
+externalPostgresql:
+  enabled: true
+  host: "cs-psql-platform-dev.postgres.database.azure.com"
+  port: 5432
+  database: "prefect"
+  username: "prefectadmin"
+  # Password will be provided via secret
+  existingSecret: "prefect-postgres-credentials"
+  existingSecretPasswordKey: "password"
+
+# Ingress Configuration
+ingress:
+  enabled: true
+  className: "nginx"
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /
+    nginx.ingress.kubernetes.io/proxy-body-size: "16m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+  
+  hosts:
+    - host: ""  # Will use LoadBalancer IP
+      paths:
+        - path: /
+          pathType: Prefix
+          backend:
+            service:
+              name: prefect-server
+              port:
+                number: 4200
+  
+  # TLS configuration (optional for production)
+  # tls:
+  #   - secretName: prefect-tls
+  #     hosts:
+  #       - prefect.yourdomain.com
+
+# Service Monitor for Prometheus (optional)
+serviceMonitor:
+  enabled: false
+  
+# Pod Disruption Budget
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+# Network Policies (optional)
+networkPolicy:
+  enabled: false
+
+# Security Context
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  fsGroup: 1000
+
+# Pod Security Context
+podSecurityContext:
+  fsGroup: 1000
+
+# Node Selector (optional)
+nodeSelector: {}
+
+# Tolerations (optional)
+tolerations: []
+
+# Affinity (optional)
+affinity: {}
+
+# Persistence for logs (optional)
+persistence:
+  enabled: false
+  # Enable if you want persistent storage for logs
+  # storageClass: "default"
+  # size: "10Gi"
+
+# Autoscaling (optional)
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 3
+  targetCPUUtilizationPercentage: 80
+  targetMemoryUtilizationPercentage: 80

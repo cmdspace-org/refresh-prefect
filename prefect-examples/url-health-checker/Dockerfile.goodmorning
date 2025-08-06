@@ -1,0 +1,14 @@
+# Dockerfile for Good Morning Flow
+FROM prefecthq/prefect:3-latest
+
+# Set working directory
+WORKDIR /opt/prefect/flows
+
+# Copy the flow code
+COPY good_morning_flow.py .
+
+# Install any additional dependencies if needed
+# (our flow only uses standard library, so no extra deps needed)
+
+# The Prefect worker will execute the flow when triggered
+CMD ["echo", "Good Morning Flow container ready"]

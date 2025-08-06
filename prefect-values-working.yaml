@@ -1,0 +1,99 @@
+# Working Prefect Helm Chart Values
+# Compatible with official prefect-server chart schema
+
+# Global configuration
+global:
+  prefect:
+    image:
+      repository: prefecthq/prefect
+      prefectTag: "3-latest"
+      pullPolicy: Always
+
+# Server configuration
+server:
+  # Basic settings
+  loggingLevel: INFO
+  apiBasePath: "/api"
+  
+  # Environment variables for server
+  env:
+    - name: PREFECT_SERVER_API_HOST
+      value: "0.0.0.0"
+    - name: AZURE_STORAGE_ACCOUNT_NAME
+      valueFrom:
+        configMapKeyRef:
+          name: prefect-storage-config
+          key: AZURE_STORAGE_ACCOUNT_NAME
+    - name: AZURE_STORAGE_CONTAINER_NAME
+      valueFrom:
+        configMapKeyRef:
+          name: prefect-storage-config
+          key: AZURE_STORAGE_CONTAINER_NAME
+    - name: AZURE_STORAGE_ACCOUNT_KEY
+      valueFrom:
+        secretKeyRef:
+          name: prefect-storage-credentials
+          key: AZURE_STORAGE_ACCOUNT_KEY
+
+  # Resource allocation
+  resources:
+    requests:
+      memory: "512Mi"
+      cpu: "250m"
+    limits:
+      memory: "1Gi"
+      cpu: "500m"
+
+  # Health checks
+  livenessProbe:
+    enabled: true
+    config:
+      initialDelaySeconds: 30
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 3
+
+  readinessProbe:
+    enabled: true
+    config:
+      initialDelaySeconds: 10
+      periodSeconds: 5
+      timeoutSeconds: 5
+      failureThreshold: 3
+
+  # Replicas
+  replicaCount: 1
+
+# PostgreSQL secret configuration
+secret:
+  create: false  # We're using our own secret
+  name: "prefect-postgres-credentials"
+
+# PostgreSQL configuration (disable built-in)
+postgresql:
+  enabled: false
+
+# Service configuration  
+service:
+  type: ClusterIP
+  port: 4200
+
+# Ingress configuration (simplified)
+ingress:
+  enabled: true
+  className: "nginx"
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /
+    nginx.ingress.kubernetes.io/proxy-body-size: "16m"
+  host:
+    hostname: ""  # Will use LoadBalancer IP
+    path: /
+    pathType: Prefix
+
+# Security context
+podSecurityContext:
+  fsGroup: 1000
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 1000

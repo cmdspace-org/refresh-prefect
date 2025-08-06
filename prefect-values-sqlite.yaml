@@ -1,0 +1,55 @@
+# Prefect Helm Chart Values with SQLite (for testing)
+# This gets Prefect running quickly for testing
+
+# Global configuration
+global:
+  prefect:
+    image:
+      repository: prefecthq/prefect
+      prefectTag: "3-latest"
+      pullPolicy: Always
+
+# Server configuration
+server:
+  loggingLevel: INFO
+  
+  # Resource allocation
+  resources:
+    requests:
+      memory: "512Mi"
+      cpu: "250m"
+    limits:
+      memory: "1Gi"
+      cpu: "500m"
+
+  # Replicas
+  replicaCount: 1
+
+# Use SQLite instead of PostgreSQL for now
+sqlite:
+  enabled: true
+
+# PostgreSQL configuration (disabled)
+postgresql:
+  enabled: false
+
+# Don't create secret (using SQLite)
+secret:
+  create: false
+
+# Service configuration  
+service:
+  type: ClusterIP
+  port: 4200
+
+# Ingress disabled for now
+ingress:
+  enabled: false
+
+# Security context
+podSecurityContext:
+  fsGroup: 1000
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 1000

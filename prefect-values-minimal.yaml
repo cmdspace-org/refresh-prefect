@@ -1,0 +1,53 @@
+# Minimal Prefect Helm Chart Values
+# Just the essentials to get Prefect running
+
+# Global configuration
+global:
+  prefect:
+    image:
+      repository: prefecthq/prefect
+      prefectTag: "3-latest"
+      pullPolicy: Always
+
+# Server configuration
+server:
+  # Basic settings
+  loggingLevel: INFO
+  
+  # Resource allocation
+  resources:
+    requests:
+      memory: "512Mi"
+      cpu: "250m"
+    limits:
+      memory: "1Gi"
+      cpu: "500m"
+
+  # Replicas
+  replicaCount: 1
+
+# PostgreSQL secret configuration
+secret:
+  create: false  # We're using our own secret
+  name: "prefect-postgres-credentials"
+
+# PostgreSQL configuration (disable built-in)
+postgresql:
+  enabled: false
+
+# Service configuration  
+service:
+  type: ClusterIP
+  port: 4200
+
+# Ingress disabled for now
+ingress:
+  enabled: false
+
+# Security context
+podSecurityContext:
+  fsGroup: 1000
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
